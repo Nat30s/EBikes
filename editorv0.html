@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VoltCycle | Listings Editor</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+    body {
+        font-family: 'Inter', sans-serif;
+        background-color: #fcfcfc;
+        color: #1a1a1a;
+    }
+
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f1f1; }
+    ::-webkit-scrollbar-thumb { background: #ccc; border-radius: 10px; }
+
+    .custom-shadow { box-shadow: 0 10px 40px rgba(0,0,0,0.04); }
+
+    .listing-row {
+        cursor: pointer;
+        transition: all 0.15s ease;
+        border-left: 3px solid transparent;
+    }
+    .listing-row:hover { background: #fafafa; }
+    .listing-row.active {
+        background: #fafafa;
+        border-left: 3px solid #000;
+    }
+    .listing-row .chev { transition: transform 0.2s ease; }
+    .listing-row.active .chev { transform: rotate(90deg); }
+
+    .section-label {
+        font-size: 10px; font-weight: 700; letter-spacing: 0.1em;
+        text-transform: uppercase; color: #9ca3af; margin-bottom: 14px;
+    }
+
+    .field-group { margin-bottom: 14px; }
+    .field-label {
+        font-size: 11px; font-weight: 700; color: #6b7280;
+        text-transform: uppercase; letter-spacing: 0.04em;
+        margin-bottom: 6px; display: block;
+    }
+    .field-input, .field-select, .field-textarea {
+        width: 100%; border: 1.5px solid #e5e7eb; border-radius: 12px;
+        padding: 10px 14px; font-size: 13px; font-weight: 500;
+        background: #fff; transition: border-color 0.15s ease;
+    }
+    .field-input:focus, .field-select:focus, .field-textarea:focus {
+        outline: none; border-color: #000;
+    }
+    .field-input.error, .field-textarea.error { border-color: #ef4444; background: #fef2f2; }
+    .field-textarea { resize: vertical; font-family: 'Inter', sans-serif; }
+
+    .status-badge {
+        display: inline-flex; align-items: center; gap: 5px;
+        font-size: 9px; font-weight: 800; text-transform: uppercase;
+        letter-spacing: 0.05em; padding: 3px 9px; border-radius: 99px;
+    }
+    .badge-instock  { background: #d1fae5; color: #065f46; }
+    .badge-preorder { background: #fef3c7; color: #92400e; }
+    .badge-new      { background: #000; color: #fff; }
+    .badge-limited  { background: #dbeafe; color: #1e40af; }
+    .badge-default  { background: #f3f4f6; color: #6b7280; }
+
+    .warn-dot {
+        width: 7px; height: 7px; border-radius: 50%; background: #f97316;
+        display: inline-block; margin-left: 6px;
+    }
+
+    .section-card {
+        background: #fff; border: 1px solid #f3f4f6; border-radius: 20px;
+        padding: 20px; margin-bottom: 16px;
+    }
+
+    .top-btn {
+        font-size: 12px; font-weight: 700; padding: 10px 20px; border-radius: 99px;
+        transition: all 0.15s ease; cursor: pointer; white-space: nowrap;
+    }
+    .btn-black { background: #000; color: #fff; }
+    .btn-black:hover { background: #262626; }
+    .btn-outline { background: #fff; border: 1.5px solid #e5e7eb; color: #1a1a1a; }
+    .btn-outline:hover { border-color: #000; }
+    .btn-danger { background: #fff; border: 1.5px solid #fecaca; color: #dc2626; }
+    .btn-danger:hover { background: #fef2f2; }
+
+    #emptyState { display: flex; }
+    #editorForm { display: none; }
+
+    .toast {
+        position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
+        background: #1a1a1a; color: #fff; padding: 12px 22px; border-radius: 99px;
+        font-size: 12px; font-weight: 600; opacity: 0; pointer-events: none;
+        transition: all 0.25s ease; z-index: 100;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body class="antialiased">
+
+<header class="sticky top-0 bg-white/95 backdrop-blur-md z-50 border-b border-gray-100">
+    <div class="max-w-[1400px] mx-auto px-6 py-4 flex justify-between items-center">
+        <div class="flex items-center gap-2 font-bold text-lg">
+            <div class="w-7 h-7 bg-black rounded-full flex items-center justify-center text-white text-xs font-black">VC</div>
+            VoltCycle <span class="text-[10px] font-normal bg-gray-100 px-2 py-0.5 rounded-full ml-1">Listings Editor</span>
+        </div>
+        <div class="flex items-center gap-3">
+            <label class="top-btn btn-outline">
+                Upload JSON
+                <input type="file" id="fileInput" accept=".json" class="hidden">
+            </label>
+            <button class="top-btn btn-outline" onclick="addNewListing()">+ New Listing</button>
+            <button class="top-btn btn-black" onclick="downloadJSON()">Download listings.json</button>
+        </div>
+    </div>
+</header>
+
+<main class="max-w-[1400px] mx-auto px-6 py-8" style="display:grid; grid-template-columns: 380px 1fr; gap:24px; align-items:start;">
+
+    <!-- LEFT: listing table -->
+    <aside class="bg-white border border-gray-100 rounded-[1.75rem] custom-shadow overflow-hidden">
+        <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+            <h3 class="font-bold text-sm">Listings</h3>
+            <span id="listCount" class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">0 loaded</span>
+        </div>
+        <div id="listingsList" class="max-h-[75vh] overflow-y-auto">
+            <div class="px-6 py-16 text-center text-gray-300 text-xs italic">
+                Upload a listings.json file to begin, or click "+ New Listing".
+            </div>
+        </div>
+    </aside>
+
+    <!-- RIGHT: editor panel -->
+    <section>
+        <div id="emptyState" class="bg-white border border-dashed border-gray-200 rounded-[1.75rem] items-center justify-center text-center py-32 flex-col">
+            <div class="text-4xl mb-4">🚲</div>
+            <p class="text-gray-400 text-sm font-medium">Select a listing on the left to edit it here.</p>
+        </div>
+
+        <div id="editorForm">
+            <div class="flex items-start justify-between mb-6">
+                <div>
+                    <div class="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Editing · ID <span id="editId"></span></div>
+                    <h2 class="text-xl font-bold" id="editTitleHeader">Untitled</h2>
+                </div>
+                <button class="top-btn btn-danger" onclick="deleteCurrentListing()">Delete Listing</button>
+            </div>
+
+            <!-- Basic Info -->
+            <div class="section-card">
+                <p class="section-label">Basic Info</p>
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="field-group col-span-2">
+                        <label class="field-label">Title *</label>
+                        <input class="field-input" id="f_title" oninput="onFieldChange()">
+                    </div>
+                    <div class="field-group">
+                        <label class="field-label">Brand *</label>
+                        <input class="field-input" id="f_brand" oninput="onFieldChange()">
+                    </div>
+                    <div class="field-group">
+                        <label class="field-label">Category *</label>
+                        <input class="field-input" id="f_category" oninput="onFieldChange()">
+                    </div>
+                    <div class="field-group">
+                        <label class="field-label">Price (number) *</label>
+                        <input class="field-input" id="f_price" type="number" oninput="onFieldChange()">
+                    </div>
+                    <div class="field-group">
+                        <label class="field-label">Price Display</label>
+                        <input class="field-input" id="f_priceDisplay" oninput="onFieldChange()">
+                    </div>
+                    <div class="field-group col-span-2">
+                        <label class="field-label">Status *</label>
+                        <select class="field-select" id="f_status" onchange="onFieldChange()">
+                            <option>In Stock</option>
+                            <option>Possession Soon</option>
+                            <option>New Launch</option>
+                            <option>Limited Edition</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Images -->
+            <div class="section-card">
+                <p class="section-label">Images <span id="warn_images" class="warn-dot hidden"></span></p>
+                <div class="field-group">
+                    <label class="field-label">Main Thumbnail URL</label>
+                    <input class="field-input" id="f_image" oninput="onFieldChange()">
+                </div>
+                <div class="field-group">
+                    <label class="field-label">Gallery Images (one URL per line)</label>
+                    <textarea class="field-textarea" id="f_images" rows="4" oninput="onFieldChange()"></textarea>
+                </div>
+            </div>
+
+            <!-- Description -->
+            <div class="section-card">
+                <p class="section-label">Description <span id="warn_description" class="warn-dot hidden"></span></p>
+                <textarea class="field-textarea" id="f_description" rows="4" oninput="onFieldChange()"></textarea>
+            </div>
+
+            <!-- Specs sections injected here -->
+            <div id="specSectionsWrap"></div>
+
+            <!-- Agent -->
+            <div class="section-card">
+                <p class="section-label">Agent <span id="warn_agent" class="warn-dot hidden"></span></p>
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="field-group">
+                        <label class="field-label">Name</label>
+                        <input class="field-input" id="f_agent_name" oninput="onFieldChange()">
+                    </div>
+                    <div class="field-group">
+                        <label class="field-label">Phone</label>
+                        <input class="field-input" id="f_agent_phone" oninput="onFieldChange()">
+                    </div>
+                    <div class="field-group col-span-2">
+                        <label class="field-label">Since / Role</label>
+                        <input class="field-input" id="f_agent_since" oninput="onFieldChange()">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script>
+// ══════════════════════════════════════════════════════════════
+//  SPEC SCHEMA — mirrors VoltCycle's specSections grouping
+// ══════════════════════════════════════════════════════════════
+const specSections = [
+    { title: "Power & Performance", rows: [
+        ["motorPower", "Motor Power"], ["peakTorque", "Peak Torque"], ["topSpeed", "Top Speed"], ["ridingModes", "Riding Modes"]
+    ]},
+    { title: "Battery & Charging", rows: [
+        ["batteryCapacity", "Battery Capacity"], ["batteryType", "Battery Type"], ["range", "Range per Charge"],
+        ["chargingTime", "Charging Time"], ["fastCharging", "Fast Charging"], ["removableBattery", "Removable Battery"]
+    ]},
+    { title: "Brakes & Wheels", rows: [
+        ["frontBrake", "Front Brake"], ["rearBrake", "Rear Brake"], ["tyreSize", "Tyre Size"], ["wheelType", "Wheel Type"]
+    ]},
+    { title: "Suspension & Chassis", rows: [
+        ["frontSuspension", "Front Suspension"], ["rearSuspension", "Rear Suspension"], ["frameType", "Frame Type"]
+    ]},
+    { title: "Dimensions & Weight", rows: [
+        ["kerbWeight", "Kerb Weight"], ["groundClearance", "Ground Clearance"], ["seatHeight", "Seat Height"], ["storage", "Storage"]
+    ]},
+    { title: "Other", rows: [
+        ["warranty", "Warranty"], ["smartFeatures", "Smart Features"]
+    ]}
+];
+
+const BLANK_LISTING = () => ({
+    id: null,
+    title: "New Listing",
+    brand: "",
+    category: "",
+    price: 0,
+    priceDisplay: "",
+    status: "In Stock",
+    image: "",
+    images: [],
+    description: "",
+    specs: Object.fromEntries(specSections.flatMap(s => s.rows).map(([k]) => [k, ""])),
+    agent: { name: "", phone: "", since: "" }
+});
+
+// ══════════════════════════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════════════════════════
+let listings = [];
+let currentId = null;
+
+// ══════════════════════════════════════════════════════════════
+//  BUILD SPEC SECTION FORM (once, on load)
+// ══════════════════════════════════════════════════════════════
+function buildSpecSectionsHTML() {
+    const wrap = document.getElementById('specSectionsWrap');
+    wrap.innerHTML = specSections.map(sec => `
+        <div class="section-card">
+            <p class="section-label">${sec.title} <span id="warn_specs_${sec.title.replace(/[^a-zA-Z]/g,'')}" class="warn-dot hidden"></span></p>
+            <div class="grid grid-cols-2 gap-4">
+                ${sec.rows.map(([key,label]) => `
+                    <div class="field-group">
+                        <label class="field-label">${label}</label>
+                        <input class="field-input" id="spec_${key}" oninput="onFieldChange()">
+                    </div>
+                `).join('')}
+            </div>
+        </div>
+    `).join('');
+}
+buildSpecSectionsHTML();
+
+// ══════════════════════════════════════════════════════════════
+//  FILE UPLOAD
+// ══════════════════════════════════════════════════════════════
+document.getElementById('fileInput').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+        try {
+            const data = JSON.parse(ev.target.result);
+            if (!Array.isArray(data)) throw new Error("JSON root must be an array of listings.");
+            // normalize missing fields defensively
+            listings = data.map(item => ({
+                ...BLANK_LISTING(),
+                ...item,
+                specs: { ...BLANK_LISTING().specs, ...(item.specs || {}) },
+                agent: { ...BLANK_LISTING().agent, ...(item.agent || {}) },
+                images: Array.isArray(item.images) ? item.images : []
+            }));
+            currentId = null;
+            renderListingsList();
+            showEmptyState();
+            showToast(`Loaded ${listings.length} listing${listings.length === 1 ? '' : 's'}.`);
+        } catch (err) {
+            alert("Couldn't parse this file as valid listings JSON:\n" + err.message);
+        }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+});
+
+// ══════════════════════════════════════════════════════════════
+//  LEFT LIST RENDER
+// ══════════════════════════════════════════════════════════════
+function badgeClass(status) {
+    if (status === 'In Stock') return 'badge-instock';
+    if (status === 'Possession Soon') return 'badge-preorder';
+    if (status === 'New Launch') return 'badge-new';
+    if (status === 'Limited Edition') return 'badge-limited';
+    return 'badge-default';
+}
+
+function renderListingsList() {
+    const wrap = document.getElementById('listingsList');
+    document.getElementById('listCount').textContent = `${listings.length} loaded`;
+
+    if (listings.length === 0) {
+        wrap.innerHTML = `<div class="px-6 py-16 text-center text-gray-300 text-xs italic">
+            Upload a listings.json file to begin, or click "+ New Listing".
+        </div>`;
+        return;
+    }
+
+    wrap.innerHTML = listings.map(item => `
+        <div class="listing-row px-5 py-4 border-b border-gray-50 flex items-center justify-between ${item.id === currentId ? 'active' : ''}"
+             onclick="selectListing(${item.id})">
+            <div class="min-w-0">
+                <div class="font-bold text-sm truncate">${escapeHtml(item.title || 'Untitled')} ${hasWarnings(item) ? '<span class="warn-dot"></span>' : ''}</div>
+                <div class="flex items-center gap-2 mt-1.5">
+                    <span class="status-badge ${badgeClass(item.status)}">${item.status || 'Unknown'}</span>
+                    <span class="text-[11px] text-gray-400 font-medium">${escapeHtml(item.brand || '—')}</span>
+                </div>
+            </div>
+            <svg class="chev w-4 h-4 text-gray-300 flex-shrink-0 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/>
+            </svg>
+        </div>
+    `).join('');
+}
+
+function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+// ══════════════════════════════════════════════════════════════
+//  SELECT / LOAD INTO FORM
+// ══════════════════════════════════════════════════════════════
+function selectListing(id) {
+    currentId = id;
+    const item = listings.find(l => l.id === id);
+    if (!item) return;
+    renderListingsList();
+    showEditorForm();
+
+    document.getElementById('editId').textContent = item.id;
+    document.getElementById('editTitleHeader').textContent = item.title || 'Untitled';
+
+    document.getElementById('f_title').value = item.title || '';
+    document.getElementById('f_brand').value = item.brand || '';
+    document.getElementById('f_category').value = item.category || '';
+    document.getElementById('f_price').value = item.price ?? '';
+    document.getElementById('f_priceDisplay').value = item.priceDisplay || '';
+    document.getElementById('f_status').value = item.status || 'In Stock';
+    document.getElementById('f_image').value = item.image || '';
+    document.getElementById('f_images').value = (item.images || []).join('\n');
+    document.getElementById('f_description').value = item.description || '';
+
+    specSections.flatMap(s => s.rows).forEach(([key]) => {
+        const el = document.getElementById('spec_' + key);
+        if (el) el.value = (item.specs && item.specs[key]) || '';
+    });
+
+    document.getElementById('f_agent_name').value = item.agent?.name || '';
+    document.getElementById('f_agent_phone').value = item.agent?.phone || '';
+    document.getElementById('f_agent_since').value = item.agent?.since || '';
+
+    validateCurrent();
+}
+
+function showEmptyState() {
+    document.getElementById('emptyState').style.display = 'flex';
+    document.getElementById('editorForm').style.display = 'none';
+}
+function showEditorForm() {
+    document.getElementById('emptyState').style.display = 'none';
+    document.getElementById('editorForm').style.display = 'block';
+}
+
+// ══════════════════════════════════════════════════════════════
+//  LIVE FIELD SYNC (form -> in-memory object)
+// ══════════════════════════════════════════════════════════════
+function onFieldChange() {
+    if (currentId === null) return;
+    const item = listings.find(l => l.id === currentId);
+    if (!item) return;
+
+    item.title = document.getElementById('f_title').value;
+    item.brand = document.getElementById('f_brand').value;
+    item.category = document.getElementById('f_category').value;
+    item.price = parseFloat(document.getElementById('f_price').value);
+    item.priceDisplay = document.getElementById('f_priceDisplay').value;
+    item.status = document.getElementById('f_status').value;
+    item.image = document.getElementById('f_image').value;
+    item.images = document.getElementById('f_images').value
+        .split('\n').map(s => s.trim()).filter(Boolean);
+    item.description = document.getElementById('f_description').value;
+
+    specSections.flatMap(s => s.rows).forEach(([key]) => {
+        const el = document.getElementById('spec_' + key);
+        if (el) item.specs[key] = el.value;
+    });
+
+    item.agent.name = document.getElementById('f_agent_name').value;
+    item.agent.phone = document.getElementById('f_agent_phone').value;
+    item.agent.since = document.getElementById('f_agent_since').value;
+
+    document.getElementById('editTitleHeader').textContent = item.title || 'Untitled';
+    renderListingsList();
+    validateCurrent();
+}
+
+// ══════════════════════════════════════════════════════════════
+//  VALIDATION (visual only — warns, doesn't block typing)
+// ══════════════════════════════════════════════════════════════
+function hasWarnings(item) {
+    if (!item.title || !item.brand || !item.category || !item.status) return true;
+    if (item.price === undefined || item.price === null || isNaN(item.price)) return true;
+    if (!item.images || item.images.length === 0) return true;
+    if (!item.description) return true;
+    const specsEmpty = Object.values(item.specs || {}).some(v => !v);
+    if (specsEmpty) return true;
+    if (!item.agent || !item.agent.name || !item.agent.phone) return true;
+    return false;
+}
+
+function validateCurrent() {
+    const item = listings.find(l => l.id === currentId);
+    if (!item) return;
+
+    ['title','brand','category'].forEach(f => {
+        document.getElementById('f_' + f).classList.toggle('error', !item[f]);
+    });
+    document.getElementById('f_price').classList.toggle('error', item.price === undefined || item.price === null || isNaN(item.price));
+
+    document.getElementById('warn_images').classList.toggle('hidden', (item.images || []).length > 0);
+    document.getElementById('warn_description').classList.toggle('hidden', !!item.description);
+    document.getElementById('warn_agent').classList.toggle('hidden', !!(item.agent?.name && item.agent?.phone));
+
+    specSections.forEach(sec => {
+        const anyEmpty = sec.rows.some(([key]) => !item.specs[key]);
+        const dot = document.getElementById('warn_specs_' + sec.title.replace(/[^a-zA-Z]/g,''));
+        if (dot) dot.classList.toggle('hidden', !anyEmpty);
+    });
+}
+
+// ══════════════════════════════════════════════════════════════
+//  ADD / DELETE
+// ══════════════════════════════════════════════════════════════
+function addNewListing() {
+    const nextId = listings.length > 0 ? Math.max(...listings.map(l => l.id || 0)) + 1 : 1;
+    const blank = { ...BLANK_LISTING(), id: nextId };
+    listings.push(blank);
+    renderListingsList();
+    selectListing(nextId);
+    showToast('New listing added — fill in the details.');
+}
+
+function deleteCurrentListing() {
+    if (currentId === null) return;
+    const item = listings.find(l => l.id === currentId);
+    if (!confirm(`Delete "${item?.title || 'this listing'}"? This cannot be undone.`)) return;
+    listings = listings.filter(l => l.id !== currentId);
+    currentId = null;
+    renderListingsList();
+    showEmptyState();
+    showToast('Listing deleted.');
+}
+
+// ══════════════════════════════════════════════════════════════
+//  DOWNLOAD / EXPORT
+// ══════════════════════════════════════════════════════════════
+function downloadJSON() {
+    if (listings.length === 0) {
+        alert("Nothing to download — upload or create at least one listing first.");
+        return;
+    }
+
+    // integrity checks
+    const ids = listings.map(l => l.id);
+    const dupIds = ids.filter((id, i) => ids.indexOf(id) !== i);
+    if (dupIds.length > 0) {
+        alert("Duplicate listing IDs detected: " + [...new Set(dupIds)].join(', ') + "\nFix before downloading.");
+        return;
+    }
+
+    const missingRequired = listings.filter(l => !l.title || !l.brand || !l.category || !l.status || l.price === undefined || l.price === null || isNaN(l.price));
+    if (missingRequired.length > 0) {
+        const names = missingRequired.map(l => l.title || `ID ${l.id}`).join(', ');
+        if (!confirm(`These listings are missing required fields (title/brand/category/price/status): ${names}\n\nDownload anyway?`)) {
+            return;
+        }
+    }
+
+    let jsonStr;
+    try {
+        jsonStr = JSON.stringify(listings, null, 2);
+        JSON.parse(jsonStr); // round-trip integrity check
+    } catch (err) {
+        alert("Could not safely serialize the data: " + err.message);
+        return;
+    }
+
+    const blob = new Blob([jsonStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'listings.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('listings.json downloaded.');
+}
+
+// ══════════════════════════════════════════════════════════════
+//  TOAST
+// ══════════════════════════════════════════════════════════════
+let toastTimer;
+function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+// init
+renderListingsList();
+showEmptyState();
+</script>
+</body>
+</html>

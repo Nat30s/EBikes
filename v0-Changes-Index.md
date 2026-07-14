@@ -12,3 +12,16 @@
 - Initial setup, used code from Prop Listings V1
 
 - - -
+ 
+
+
+# LISTINGS EDITOR
+
+# v0
+- Date - 14 Jul 26
+- AI Used - Claude
+#### Changes List
+- Initial listings editor, launched at editorv0.html
+
+- - -
+
