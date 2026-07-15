@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VoltCycle | Excel → JSON Builder</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+    body {
+        font-family: 'Inter', sans-serif;
+        background-color: #fcfcfc;
+        color: #1a1a1a;
+    }
+
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f1f1; }
+    ::-webkit-scrollbar-thumb { background: #ccc; border-radius: 10px; }
+
+    .custom-shadow { box-shadow: 0 10px 40px rgba(0,0,0,0.04); }
+
+    .section-label {
+        font-size: 10px; font-weight: 700; letter-spacing: 0.1em;
+        text-transform: uppercase; color: #9ca3af; margin-bottom: 14px;
+    }
+
+    .top-btn {
+        font-size: 12px; font-weight: 700; padding: 10px 20px; border-radius: 99px;
+        transition: all 0.15s ease; cursor: pointer; white-space: nowrap;
+    }
+    .btn-black { background: #000; color: #fff; }
+    .btn-black:hover { background: #262626; }
+    .btn-black:disabled { background: #d1d5db; cursor: not-allowed; }
+    .btn-outline { background: #fff; border: 1.5px solid #e5e7eb; color: #1a1a1a; }
+    .btn-outline:hover { border-color: #000; }
+
+    .status-badge {
+        display: inline-flex; align-items: center; gap: 5px;
+        font-size: 9px; font-weight: 800; text-transform: uppercase;
+        letter-spacing: 0.05em; padding: 3px 9px; border-radius: 99px;
+    }
+    .badge-instock  { background: #d1fae5; color: #065f46; }
+    .badge-preorder { background: #fef3c7; color: #92400e; }
+    .badge-new      { background: #000; color: #fff; }
+    .badge-limited  { background: #dbeafe; color: #1e40af; }
+    .badge-default  { background: #f3f4f6; color: #6b7280; }
+
+    .warn-dot {
+        width: 7px; height: 7px; border-radius: 50%; background: #f97316;
+        display: inline-block; margin-left: 6px; flex-shrink: 0;
+    }
+    .ok-dot {
+        width: 7px; height: 7px; border-radius: 50%; background: #10b981;
+        display: inline-block; margin-left: 6px; flex-shrink: 0;
+    }
+
+    #dropZone {
+        border: 2px dashed #e5e7eb; border-radius: 2rem; transition: all 0.2s ease;
+    }
+    #dropZone.dragover { border-color: #000; background: #fafafa; }
+
+    #emptyState { display: flex; }
+    #previewSection { display: none; }
+
+    .row-item { border-bottom: 1px solid #f3f4f6; }
+    .row-item:last-child { border-bottom: none; }
+
+    .toast {
+        position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
+        background: #1a1a1a; color: #fff; padding: 12px 22px; border-radius: 99px;
+        font-size: 12px; font-weight: 600; opacity: 0; pointer-events: none;
+        transition: all 0.25s ease; z-index: 100;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body class="antialiased">
+
+<header class="sticky top-0 bg-white/95 backdrop-blur-md z-50 border-b border-gray-100">
+    <div class="max-w-[1200px] mx-auto px-6 py-4 flex justify-between items-center">
+        <div class="flex items-center gap-2 font-bold text-lg">
+            <div class="w-7 h-7 bg-black rounded-full flex items-center justify-center text-white text-xs font-black">VC</div>
+            VoltCycle <span class="text-[10px] font-normal bg-gray-100 px-2 py-0.5 rounded-full ml-1">Excel → JSON Builder</span>
+        </div>
+        <div class="flex items-center gap-3">
+            <a href="editor.html" class="top-btn btn-outline">Open Listings Editor</a>
+            <button class="top-btn btn-outline" onclick="resetTool()">Start Over</button>
+            <button class="top-btn btn-black" id="downloadBtn" onclick="downloadJSON()" disabled>Download listings.json</button>
+        </div>
+    </div>
+</header>
+
+<main class="max-w-[1200px] mx-auto px-6 py-10">
+
+    <!-- EMPTY / UPLOAD STATE -->
+    <div id="emptyState" class="flex-col items-center">
+        <div class="text-center mb-8 max-w-lg">
+            <h1 class="text-2xl font-bold mb-2">Convert your Excel sheet to listings.json</h1>
+            <p class="text-gray-400 text-sm">Upload the filled-in VoltCycle listings template (.xlsx) and this tool will convert it straight into the JSON format the site expects.</p>
+        </div>
+
+        <div id="dropZone" class="w-full max-w-lg py-16 flex flex-col items-center justify-center cursor-pointer"
+             onclick="document.getElementById('fileInput').click()">
+            <div class="text-4xl mb-4">📊</div>
+            <p class="font-bold text-sm mb-1">Click to upload, or drag a .xlsx file here</p>
+            <p class="text-gray-400 text-xs">Expects the "Listings" sheet from the VoltCycle template</p>
+            <input type="file" id="fileInput" accept=".xlsx,.xls" class="hidden">
+        </div>
+    </div>
+
+    <!-- PREVIEW STATE -->
+    <div id="previewSection">
+        <div class="flex items-center justify-between mb-6">
+            <div>
+                <h1 class="text-xl font-bold mb-1">Preview</h1>
+                <p class="text-gray-400 text-xs" id="previewSubtitle">0 rows parsed</p>
+            </div>
+        </div>
+
+        <div class="bg-white border border-gray-100 rounded-[1.75rem] custom-shadow overflow-hidden mb-6">
+            <div id="previewList"></div>
+        </div>
+
+        <div id="issuesBox" class="bg-orange-50 border border-orange-100 rounded-[1.5rem] p-5 mb-6 hidden">
+            <p class="text-xs font-bold text-orange-700 mb-2 uppercase tracking-widest">Heads up</p>
+            <ul id="issuesList" class="text-xs text-orange-700 space-y-1 list-disc pl-4"></ul>
+        </div>
+    </div>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script>
+// ══════════════════════════════════════════════════════════════
+//  SCHEMA MAPPING — Excel column headers -> listing JSON shape
+// ══════════════════════════════════════════════════════════════
+const SPEC_FIELDS = [
+    "motorPower", "peakTorque", "topSpeed", "ridingModes",
+    "batteryCapacity", "batteryType", "range", "chargingTime", "fastCharging", "removableBattery",
+    "frontBrake", "rearBrake", "tyreSize", "wheelType",
+    "frontSuspension", "rearSuspension", "frameType",
+    "kerbWeight", "groundClearance", "seatHeight", "storage",
+    "warranty", "smartFeatures"
+];
+const REQUIRED_FIELDS = ["title", "brand", "category", "price", "status"];
+const VALID_STATUSES = ["In Stock", "Possession Soon", "New Launch", "Limited Edition"];
+
+let convertedListings = [];
+let parseIssues = [];
+
+// ══════════════════════════════════════════════════════════════
+//  FILE HANDLING (click + drag/drop)
+// ══════════════════════════════════════════════════════════════
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+
+fileInput.addEventListener('change', (e) => {
+    if (e.target.files[0]) handleFile(e.target.files[0]);
+});
+
+['dragover', 'dragenter'].forEach(evt => {
+    dropZone.addEventListener(evt, (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+});
+['dragleave', 'drop'].forEach(evt => {
+    dropZone.addEventListener(evt, (e) => { e.preventDefault(); dropZone.classList.remove('dragover'); });
+});
+dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const file = e.dataTransfer.files[0];
+    if (file) handleFile(file);
+});
+
+function handleFile(file) {
+    if (!file.name.match(/\.xlsx?$/i)) {
+        alert("Please upload an .xlsx or .xls file.");
+        return;
+    }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        try {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            const sheetName = workbook.SheetNames.includes('Listings') ? 'Listings' : workbook.SheetNames[0];
+            const sheet = workbook.Sheets[sheetName];
+            const rows = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+            convertRows(rows);
+        } catch (err) {
+            alert("Couldn't read this file: " + err.message);
+        }
+    };
+    reader.readAsArrayBuffer(file);
+}
+
+// ══════════════════════════════════════════════════════════════
+//  ROW -> LISTING CONVERSION
+// ══════════════════════════════════════════════════════════════
+function convertRows(rows) {
+    parseIssues = [];
+    const usedIds = new Set();
+    let nextAutoId = 1;
+
+    convertedListings = rows
+        .filter(r => (r.title && String(r.title).trim() !== "") || (r.brand && String(r.brand).trim() !== ""))
+        .map((row, idx) => {
+            const rowLabel = row.title ? `"${row.title}"` : `Row ${idx + 2}`;
+
+            // id: use given, or auto-assign next free integer
+            let id = row.id !== "" && row.id !== undefined && !isNaN(row.id) ? Number(row.id) : null;
+            if (id === null || usedIds.has(id)) {
+                while (usedIds.has(nextAutoId)) nextAutoId++;
+                if (id !== null && usedIds.has(id)) {
+                    parseIssues.push(`${rowLabel}: id ${id} was already used — auto-reassigned to ${nextAutoId}.`);
+                }
+                id = nextAutoId;
+            }
+            usedIds.add(id);
+
+            // images: collect image, image2, image3, image4 (non-empty, in order)
+            const images = [row.image, row.image2, row.image3, row.image4]
+                .map(v => (v === undefined ? "" : String(v).trim()))
+                .filter(Boolean);
+
+            const price = row.price !== "" && !isNaN(row.price) ? Number(row.price) : null;
+            if (price === null) parseIssues.push(`${rowLabel}: price is missing or not a number.`);
+
+            const status = row.status ? String(row.status).trim() : "";
+            if (status && !VALID_STATUSES.includes(status)) {
+                parseIssues.push(`${rowLabel}: status "${status}" isn't one of the standard values (${VALID_STATUSES.join(', ')}) — kept as-is.`);
+            }
+
+            const specs = {};
+            SPEC_FIELDS.forEach(key => {
+                specs[key] = row[key] !== undefined ? String(row[key]).trim() : "";
+            });
+
+            const listing = {
+                id,
+                title: row.title ? String(row.title).trim() : "",
+                brand: row.brand ? String(row.brand).trim() : "",
+                category: row.category ? String(row.category).trim() : "",
+                price,
+                priceDisplay: row.priceDisplay ? String(row.priceDisplay).trim() : (price !== null ? `₹${price.toLocaleString('en-IN')}` : ""),
+                status,
+                image: images[0] || "",
+                images,
+                description: row.description ? String(row.description).trim() : "",
+                specs,
+                agent: {
+                    name: row.agentName ? String(row.agentName).trim() : "",
+                    phone: row.agentPhone ? String(row.agentPhone).trim() : "",
+                    since: row.agentSince ? String(row.agentSince).trim() : ""
+                }
+            };
+
+            REQUIRED_FIELDS.forEach(f => {
+                const val = f === 'price' ? listing.price : listing[f];
+                if (!val && val !== 0) parseIssues.push(`${rowLabel}: missing required field "${f}".`);
+            });
+            if (images.length === 0) parseIssues.push(`${rowLabel}: no image URLs found.`);
+
+            return listing;
+        });
+
+    renderPreview();
+}
+
+// ══════════════════════════════════════════════════════════════
+//  PREVIEW RENDER
+// ══════════════════════════════════════════════════════════════
+function badgeClass(status) {
+    if (status === 'In Stock') return 'badge-instock';
+    if (status === 'Possession Soon') return 'badge-preorder';
+    if (status === 'New Launch') return 'badge-new';
+    if (status === 'Limited Edition') return 'badge-limited';
+    return 'badge-default';
+}
+
+function hasRowWarning(item) {
+    if (!item.title || !item.brand || !item.category || !item.status) return true;
+    if (item.price === null) return true;
+    if (!item.images || item.images.length === 0) return true;
+    return false;
+}
+
+function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function renderPreview() {
+    document.getElementById('emptyState').style.display = 'none';
+    document.getElementById('previewSection').style.display = 'block';
+    document.getElementById('downloadBtn').disabled = convertedListings.length === 0;
+
+    document.getElementById('previewSubtitle').textContent =
+        `${convertedListings.length} listing${convertedListings.length === 1 ? '' : 's'} parsed`;
+
+    const list = document.getElementById('previewList');
+    if (convertedListings.length === 0) {
+        list.innerHTML = `<div class="px-6 py-16 text-center text-gray-300 text-xs italic">No usable rows found in this sheet.</div>`;
+    } else {
+        list.innerHTML = convertedListings.map(item => `
+            <div class="row-item px-6 py-4 flex items-center justify-between">
+                <div class="min-w-0 flex-1">
+                    <div class="font-bold text-sm flex items-center">
+                        ${escapeHtml(item.title || 'Untitled')}
+                        ${hasRowWarning(item) ? '<span class="warn-dot"></span>' : '<span class="ok-dot"></span>'}
+                    </div>
+                    <div class="flex items-center gap-2 mt-1.5 flex-wrap">
+                        <span class="status-badge ${badgeClass(item.status)}">${item.status || 'No status'}</span>
+                        <span class="text-[11px] text-gray-400 font-medium">${escapeHtml(item.brand || '—')}</span>
+                        <span class="text-gray-200">·</span>
+                        <span class="text-[11px] text-gray-400 font-medium">${escapeHtml(item.category || '—')}</span>
+                    </div>
+                </div>
+                <div class="text-right ml-4 flex-shrink-0">
+                    <div class="text-sm font-bold">${item.priceDisplay || (item.price !== null ? item.price : '—')}</div>
+                    <div class="text-[10px] text-gray-400 uppercase tracking-widest font-bold mt-0.5">ID ${item.id}</div>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    const issuesBox = document.getElementById('issuesBox');
+    const issuesList = document.getElementById('issuesList');
+    if (parseIssues.length > 0) {
+        issuesBox.classList.remove('hidden');
+        issuesList.innerHTML = parseIssues.map(i => `<li>${escapeHtml(i)}</li>`).join('');
+    } else {
+        issuesBox.classList.add('hidden');
+    }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  DOWNLOAD
+// ══════════════════════════════════════════════════════════════
+function downloadJSON() {
+    if (convertedListings.length === 0) return;
+
+    const ids = convertedListings.map(l => l.id);
+    const dupIds = ids.filter((id, i) => ids.indexOf(id) !== i);
+    if (dupIds.length > 0) {
+        alert("Duplicate IDs detected after conversion: " + [...new Set(dupIds)].join(', ') + "\nPlease fix in the source sheet and re-upload.");
+        return;
+    }
+
+    if (parseIssues.length > 0) {
+        if (!confirm(`This file has ${parseIssues.length} flagged issue(s) — see the list on screen. Download anyway?`)) return;
+    }
+
+    let jsonStr;
+    try {
+        jsonStr = JSON.stringify(convertedListings, null, 2);
+        JSON.parse(jsonStr); // round-trip integrity check
+    } catch (err) {
+        alert("Could not safely serialize the data: " + err.message);
+        return;
+    }
+
+    const blob = new Blob([jsonStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'listings.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('listings.json downloaded.');
+}
+
+// ══════════════════════════════════════════════════════════════
+//  RESET
+// ══════════════════════════════════════════════════════════════
+function resetTool() {
+    convertedListings = [];
+    parseIssues = [];
+    fileInput.value = '';
+    document.getElementById('emptyState').style.display = 'flex';
+    document.getElementById('previewSection').style.display = 'none';
+    document.getElementById('downloadBtn').disabled = true;
+}
+
+// ══════════════════════════════════════════════════════════════
+//  TOAST
+// ══════════════════════════════════════════════════════════════
+let toastTimer;
+function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+</script>
+</body>
+</html>

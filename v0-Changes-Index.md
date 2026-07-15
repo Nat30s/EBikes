@@ -15,6 +15,27 @@
  
 
 
+
+
+- - -
+- - -
+
+# JSON Builder
+
+# v0
+- Date - 15 Jul 26
+- AI Used - Claude
+#### Changes List
+- Initial excel to json builder launched at jsonbuilder.html
+
+- - -
+
+
+
+
+
+- - -
+
 # LISTINGS EDITOR
 
 # v0
